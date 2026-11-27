@@ -7,7 +7,7 @@ for (const [path, schema] of [
   ["../../data/catalog/profiles.schema.json", CatalogSchema],
   ["../../data/catalog/accessories.schema.json", AccessoryCatalogSchema],
 ] as const) {
-  const editorSchema = z.toJSONSchema(schema);
+  const editorSchema = z.toJSONSchema(schema, { io: "input" });
   if (schema !== DesignSchema) editorSchema.properties!.$schema = { type: "string" };
   await writeFile(new URL(path, import.meta.url), `${JSON.stringify(editorSchema, null, 2)}\n`);
 }

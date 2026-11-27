@@ -14,6 +14,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit --incremental false",
     "test": "tsx --test src/lib/__tests__/*.test.ts",
+    "test:repair": "playwright test tests/repair.spec.ts",
     "validate": "tsx src/scripts/validate.ts"
   },
   "dependencies": {
@@ -33,11 +34,14 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/three": "0.187.0",
+    "ajv": "8.20.0",
+    "ajv-formats": "2.1.1",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",

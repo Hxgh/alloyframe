@@ -375,6 +375,14 @@ test("CLI 复用共享校验：空项目 warning 退出0；id 不匹配、旋转
   assert.equal(success.status, 0, success.stderr);
   assert.doesNotMatch(success.stderr, /THREE_CJS_DEPRECATED|DeprecationWarning/);
   assert.match(success.stderr, /警告.*尚无零件/);
+  const mismatchBeam = await store.saveProject(project.design.id, { ...project.design, parts: [{
+    id: "bad-section", kind: "beam", role: "梁", profile: "4040", material: "铝",
+    size: [500, 20, 20], position: [0, 10, 0],
+  }] }, project.fingerprint);
+  const previewOnly = run(mismatchBeam.design.id);
+  assert.equal(previewOnly.status, 0);
+  assert.match(previewOnly.stderr, /bad-section.*20×20mm.*40×40mm/);
+  assert.doesNotMatch(previewOnly.stdout, /条算料行|总重/);
   await fs.writeFile(path.join(root, "designs/mismatch.json"), JSON.stringify({ ...project.design, id: "another" }));
   assert.equal(run("mismatch").status, 1);
   await fs.writeFile(path.join(root, "designs/rotated.json"), JSON.stringify({

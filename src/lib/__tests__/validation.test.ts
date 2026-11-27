@@ -3,6 +3,7 @@ import { test } from "node:test";
 import catalogJson from "../../../data/catalog/profiles.json";
 import accessoriesJson from "../../../data/catalog/accessories.json";
 import designJson from "../../../data/designs/standing-desk.json";
+import workbenchJson from "../../../data/designs/workbench-i8.json";
 import { AccessoryCatalogSchema, CatalogSchema, DesignSchema } from "../schema";
 import { inspectDesign } from "../validation";
 import { designBounds } from "../tslot";
@@ -31,7 +32,9 @@ test("空项目可保存、名称 trim，只有 warning；空几何不产生 Inf
   assert.deepEqual(result.issues.map((issue) => issue.level), ["warning"]);
   assert.deepEqual(designBounds([]), { min: [0, 0, 0], max: [0, 0, 0], center: [0, 0, 0], radius: 200 });
   assert.equal(explodeOffsets([], 1).size, 0);
-  assert.equal(buildBom(result.design!, catalog, accessories).totalMassKg, 0);
+  const bom = buildBom(result.design!, catalog, accessories);
+  assert.ok("lines" in bom);
+  assert.equal(bom.totalMassKg, 0);
 });
 
 test("design/meta/part/accessory 未知字段均拒绝，但 catalog 仍保留原有剥离行为", () => {
@@ -152,15 +155,57 @@ test("单件包围盒均有限但整体 radius 溢出时拒绝，有无 frameHei
   }
 });
 
+test("标准型材截面不符仍可预览并定位构件，但不产生可导出的采购结果", () => {
+  const beam = { id: "rail", kind: "beam", role: "梁", profile: "4040", material: "铝", size: [500, 20, 20], position: [0, 10, 0] };
+  const result = inspect({ ...empty, parts: [beam] });
+  assert.ok(result.design);
+  const warning = result.issues.find((issue) => issue.path === "parts.0.size");
+  assert.equal(warning?.partId, "rail");
+  assert.equal(warning?.level, "warning");
+  assert.match(warning.message, /20×20.*40×40/);
+  const blocked = buildBom(result.design, catalog, accessories);
+  assert.ok("sectionIssues" in blocked);
+  assert.equal(blocked.sectionIssues[0].partId, "rail");
+  for (const size of [[500, 40, 80], [500, 80, 40], [80, 500, 40], [40, 80, 500]]) {
+    const match = inspect({ ...empty, parts: [{ ...beam, size, profile: "4080", position: [0, size[1] / 2, 0] }] });
+    assert.deepEqual(match.issues, []);
+    assert.ok("lines" in buildBom(match.design!, catalog, accessories));
+  }
+});
+
+test("采购区分同尺寸异材质及不同表面处理，切割单逐件保留安装高度与 ID", () => {
+  const project = DesignSchema.parse(workbenchJson);
+  const bom = buildBom(project, catalog, accessories);
+  assert.ok("lines" in bom);
+  const cut = parseCsvForTest(cutListCsv(bom)).find((row) => row[1] === "720")!;
+  assert.equal(cut[2], "4");
+  for (const part of project.parts.filter((part) => part.kind === "beam" && Math.max(...part.size) === 720)) {
+    assert.ok(cut[5].includes(`${part.id}：${part.note}`), part.id);
+    assert.ok(cut[0].includes(part.material));
+  }
+  const summary = bom.lines.find((line) => line.lengthMm === 720)!;
+  assert.equal(summary.qty, 4);
+  assert.match(summary.note!, /200mm/);
+  assert.match(summary.note!, /705mm/);
+
+  const plates = ["桦木", "钢"].map((material, i) => ({ ...project.parts[0], id: `panel-${i}`, material }));
+  const beams = ["铝 银白", "铝 黑色"].map((material, i) => ({ ...project.parts[1], id: `beam-${i}`, material }));
+  const mixed = buildBom({ ...project, parts: [...plates, ...beams], accessories: [] }, catalog, accessories);
+  assert.ok("lines" in mixed);
+  assert.equal(mixed.lines.length, 4);
+  for (const part of [...plates, ...beams]) assert.ok(mixed.lines.some((line) => line.qty === 1 && line.spec.includes(part.material)));
+});
+
 test("BOM massKg 始终是行总重，两个 CSV 单重除数量且总重不再乘数量", () => {
   const input = DesignSchema.parse({
     ...empty,
     parts: ["a", "b"].map((id) => ({
       id, kind: "beam", role: "梁", profile: catalog.profiles[0].id,
-      material: "aluminum", size: [1000, 40, 40], position: [0, 100, 0], massKg: 2,
+      material: "aluminum", size: [1000, 20, 20], position: [0, 100, 0], massKg: 2,
     })),
   });
   const bom = buildBom(input, catalog, accessories);
+  assert.ok("lines" in bom);
   assert.equal(bom.lines[0].qty, 2);
   assert.equal(bom.lines[0].massKg, 4);
   assert.equal(bom.totalMassKg, 4);
@@ -283,21 +328,22 @@ test("设计和目录输入的文本在两种 CSV 中分别中和", () => {
   const input = DesignSchema.parse({
     ...empty,
     parts: [
-      { id: "beam", kind: "beam", role: "梁", profile: profile.id, material: "铝", size: [1000, 40, 40], position: [0, 100, 0], massKg: 2, note: "\t=设计备注" },
+      { id: "beam", kind: "beam", role: "梁", profile: profile.id, material: "铝", size: [1000, 20, 20], position: [0, 100, 0], massKg: 2, note: "\t=设计备注" },
       { id: "plate", kind: "plate", role: "@台面", material: "木", size: [100, 20, 40], position: [0, 100, 0], note: "+板材备注" },
     ],
     accessories: [{ ref: accessory.id, qty: 2 }],
   });
   const bom = buildBom(input, { ...catalog, profiles: [profile] }, { ...accessories, accessories: [accessory] });
+  assert.ok("lines" in bom);
   const rows = parseCsvForTest(bomCsv(bom));
   assert.equal(rows[1][1], "'=型材");
-  assert.equal(rows[1][2], "'=profile · 1000mm");
+  assert.equal(rows[1][2], "'=profile · 1000mm · 铝");
   assert.equal(rows[1][9], "'\t=设计备注");
   assert.equal(rows[2][1], "'@台面");
   assert.equal(rows[2][9], "'+板材备注");
   assert.deepEqual([rows[3][1], rows[3][2], rows[3][4], rows[3][9]], ["'+配件", "'-类别", "'@单位", "'=目录备注"]);
   const cutRows = parseCsvForTest(cutListCsv(bom));
-  assert.deepEqual([cutRows[1][0], cutRows[1][5]], ["'=型材", "'\t=设计备注"]);
+  assert.deepEqual([cutRows[1][0], cutRows[1][5]], ["'=型材 · 铝", "beam：\t=设计备注"]);
 });
 
 /** 解析测试中的 CSV；确保换行与引号不会打断字段或行。 */

@@ -259,7 +259,9 @@ test("I8 三例外廓、下料、板位与全部角码安装面姿态符合合�
     assert.equal(endpointCounts.size, 8);
     assert.ok([...endpointCounts.values()].every((count) => count === 2));
     assert.equal(design.accessories.find(({ ref }) => ref === "panel-i8-kit")?.qty ?? 0, item.panelQty);
-    const lines = buildBom(design, catalog, accessories).lines.filter(({ category }) => category === "配件");
+    const bom = buildBom(design, catalog, accessories);
+    assert.ok("lines" in bom);
+    const lines = bom.lines.filter(({ category }) => category === "配件");
     assert.deepEqual(lines.map(({ key, qty }) => ({ key, qty })), [{ key: "acc|bracket-i8-kit", qty: 16 }, ...(item.panelQty ? [{ key: "acc|panel-i8-kit", qty: item.panelQty }] : [])]);
     if (item.id === "enclosure-i8") {
       assert.match(design.meta.note ?? "", /仅开放骨架/);
@@ -288,6 +290,7 @@ test("2020 两层板为实际板材，每块由两根接触框架的梁支撑且
   const plates = design.parts.filter(({ kind }) => kind === "plate");
   assert.deepEqual(plates.map(({ id }) => id).sort(), ["bottom-shelf", "top-shelf"]);
   const bom = buildBom(design, catalog, accessories);
+  assert.ok("lines" in bom);
   assert.equal(bom.lines.filter(({ category }) => category === "板材").reduce((sum, line) => sum + line.qty, 0), 2);
   for (const level of ["top", "bottom"] as const) {
     const plate = part(design.parts, `${level}-shelf`);

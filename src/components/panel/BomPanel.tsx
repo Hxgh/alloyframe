@@ -37,6 +37,7 @@ export function BomPanel({ design, catalog, accessories, draft = false, invalid 
   const bom = useMemo(() => buildBom(design, catalog, accessories), [design, catalog, accessories]);
 
   const grouped = useMemo(() => {
+    if ("sectionIssues" in bom) return [];
     return CATEGORY_ORDER.map((cat) => ({
       category: cat,
       lines: bom.lines.filter((l) => l.category === cat),
@@ -44,6 +45,10 @@ export function BomPanel({ design, catalog, accessories, draft = false, invalid 
   }, [bom]);
 
   if (invalid) return <div className="p-4 text-sm leading-relaxed text-muted-foreground">当前数据未通过校验，算料和 CSV 导出已暂停。修复后会自动恢复。</div>;
+  if ("sectionIssues" in bom) return <div role="status" className="space-y-2 p-4 text-sm leading-relaxed">
+    <p>型材规格未确认，已暂停重量、价格估算和两种 CSV 导出。</p>
+    <ul className="list-disc space-y-1 pl-4">{bom.sectionIssues.map((issue) => <li key={issue.path}>{issue.message}</li>)}</ul>
+  </div>;
   if (design.parts.length === 0 && design.accessories.length === 0) return <div className="p-4 text-sm leading-relaxed text-muted-foreground">尚无零件或配件。添加构件后，这里会生成算料与切割清单。</div>;
 
   return (

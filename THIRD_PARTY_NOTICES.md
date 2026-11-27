@@ -26,6 +26,8 @@
 
 | 包及本地版本 | 本地包声明的许可 | 本地许可文件或说明 |
 |---|---|---|
+| `@playwright/test` 1.65.1 | Apache-2.0 | `node_modules/@playwright/test/LICENSE`、`NOTICE`；修复页浏览器回归 |
+| `ajv` 8.20.0、`ajv-formats` 2.1.1 | MIT | 各包的 `LICENSE`；独立校验公开 JSON 的编辑器 Schema |
 | `@tailwindcss/turbopack` 4.3.4、`tailwindcss` 4.3.4 | MIT | 各包的 `LICENSE` |
 | `@types/node` 22.20.5、`@types/react` 19.3.0、`@types/react-dom` 19.3.0、`@types/three` 0.187.0 | MIT | 各包的 `LICENSE` |
 | `babel-plugin-react-compiler` 1.0.0 | MIT | 包元数据声明 MIT；已安装包根目录未发现单独的许可文件，完整文本及版权声明待核实 |

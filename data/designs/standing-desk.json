@@ -1,5 +1,5 @@
 {
-  "$schema": "./design.schema.json",
+  "$schema": "../design.schema.json",
   "id": "standing-desk",
   "name": "升降桌 · 单柱双列",
   "revision": 1,

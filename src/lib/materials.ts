@@ -1,4 +1,5 @@
 import type { Design, Part, Profile } from "./schema";
+import type { ValidationIssue } from "./projects";
 
 /** 材料的渲染属性。material 是纯标注字段，这里把它映射成视觉表现。 */
 export type MaterialLook = {
@@ -69,6 +70,18 @@ export function beamDims(part: Pick<Part, "kind" | "size">): { length: number; s
   if (axis === "x") return { length: sx, sectionW: sz, sectionH: sy };
   if (axis === "y") return { length: sy, sectionW: sx, sectionH: sz };
   return { length: sz, sectionW: sx, sectionH: sy };
+}
+
+/** 只比较标称尺寸，不比较旋转后的世界包围盒；矩形截面允许横放或竖放。 */
+export function beamSectionIssue(part: Part, profile: Profile, index: number): ValidationIssue | undefined {
+  const { sectionW: a, sectionH: b } = beamDims(part);
+  const { w, h } = profile.section;
+  const same = (x: number, y: number) => Math.abs(x - y) <= 1e-6;
+  if ((same(a, w) && same(b, h)) || (same(a, h) && same(b, w))) return;
+  return {
+    level: "warning", path: `parts.${index}.size`, partId: part.id,
+    message: `构件 ${part.id} 截面为 ${a}×${b}mm，与型材 ${profile.id} 的标称截面 ${w}×${h}mm 不符。可继续预览；请修正尺寸或型材后再算料。`,
+  };
 }
 
 /** 重量：优先用零件自带的实测值，否则型材按米重、其它按体积 × 密度估算 */

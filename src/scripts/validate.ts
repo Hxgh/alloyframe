@@ -67,7 +67,8 @@ function main() {
     if (design.id !== id) { fail(`设计 id "${design.id}" 与文件名 "${id}" 不一致`); continue; }
     ok(`schema、引用和旋转几何通过（${design.parts.length} 个零件）`);
     const bom = buildBom(design, catalog, accessories);
-    ok(`${bom.lines.length} 条算料行，型材 ${bom.profileLengthM.toFixed(2)} m，总重 ${bom.totalMassKg.toFixed(2)} kg`);
+    if ("sectionIssues" in bom) warn("型材规格未确认，已暂停算料与切割清单。");
+    else ok(`${bom.lines.length} 条算料行，型材 ${bom.profileLengthM.toFixed(2)} m，总重 ${bom.totalMassKg.toFixed(2)} kg`);
     const bounds = designBounds(design.parts);
     ok(`整体尺寸 ${(bounds.max[0] - bounds.min[0]).toFixed(0)} × ${(bounds.max[2] - bounds.min[2]).toFixed(0)} × ${(bounds.max[1] - bounds.min[1]).toFixed(0)} mm (宽×深×高)`);
   }

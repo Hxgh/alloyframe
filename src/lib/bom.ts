@@ -1,8 +1,9 @@
-import type { AccessoryCatalog, Catalog, Design } from "./schema";
-import { beamDims, partMassKg } from "./materials";
+import type { AccessoryCatalog, Catalog, Design, Part } from "./schema";
+import type { ValidationIssue } from "./projects";
+import { beamDims, beamSectionIssue, partMassKg } from "./materials";
 
 export type BomLine = {
-  /** 归并键：型材按 规格+长度 归并，其它按 角色+尺寸 归并 */
+  /** 构件的采购键含材料/表面处理；加工备注不用于拆分采购数量。 */
   key: string;
   category: "型材" | "板材" | "外购件" | "配件";
   label: string;
@@ -15,7 +16,13 @@ export type BomLine = {
   unitPrice?: number;
   lineTotal?: number;
   note?: string;
+  material?: string;
+  members?: Pick<Part, "id" | "note">[];
 };
+
+function memberNotes(members: NonNullable<BomLine["members"]>): string {
+  return members.map(({ id, note }) => note ? `${id}：${note}` : id).join("\n");
+}
 
 export type BomResult = {
   lines: BomLine[];
@@ -32,8 +39,8 @@ export type BomResult = {
  * 把 design.json 聚合成算料单。
  *
  * 归并规则：
- *  - beam：同 profile + 同长度 合并，数量累加
- *  - plate/column/box：同 role + 同 size 合并
+ *  - beam：同 profile、长度、材料/表面处理合并，保留每支的加工备注
+ *  - plate/column/box：同 kind、role、size 和材料合并
  *  - 配件：同 ref 合并
  *
  * 注意：长度不做任何端头扣减。design.json 里的 size 就是下料长度，
@@ -43,12 +50,13 @@ export function buildBom(
   design: Design,
   catalog: Catalog,
   accessories: AccessoryCatalog,
-): BomResult {
+): BomResult | { sectionIssues: ValidationIssue[] } {
   const profileMap = new Map(catalog.profiles.map((p) => [p.id, p]));
   const accessoryMap = new Map(accessories.accessories.map((a) => [a.id, a]));
   const lines = new Map<string, BomLine>();
+  const sectionIssues: ValidationIssue[] = [];
 
-  const push = (line: BomLine) => {
+  const push = (line: BomLine, part?: Part) => {
     const existing = lines.get(line.key);
     if (existing) {
       existing.qty += line.qty;
@@ -59,52 +67,60 @@ export function buildBom(
     } else {
       lines.set(line.key, line);
     }
+    if (part) ((existing ?? line).members ??= []).push({ id: part.id, note: part.note });
   };
 
-  for (const part of design.parts) {
-    const mass = partMassKg(part, part.profile ? profileMap.get(part.profile) : undefined);
-
+  for (const [index, part] of design.parts.entries()) {
     if (part.kind === "beam") {
       const profile = part.profile ? profileMap.get(part.profile) : undefined;
+      if (!profile) {
+        sectionIssues.push({ level: "error", path: `parts.${index}.profile`, partId: part.id, message: `构件 ${part.id} 未引用有效型材，不能算料。` });
+        continue;
+      }
+      const issue = beamSectionIssue(part, profile, index);
+      if (issue) { sectionIssues.push(issue); continue; }
       const { length } = beamDims(part);
-      const pricePerM = profile?.pricePerMetre;
+      const price = (profile.pricePerMetre * length) / 1000;
       push({
-        key: `beam|${part.profile}|${length}`,
+        key: JSON.stringify(["beam", profile.id, length, part.material]),
         category: "型材",
-        label: profile?.name ?? part.profile ?? "型材",
-        spec: `${part.profile} · ${length}mm`,
+        label: profile.name,
+        spec: `${profile.id} · ${length}mm · ${part.material}`,
+        material: part.material,
         lengthMm: length,
         qty: 1,
         unit: "支",
-        massKg: mass,
-        unitPrice: pricePerM != null ? (pricePerM * length) / 1000 : undefined,
-        lineTotal: pricePerM != null ? (pricePerM * length) / 1000 : undefined,
+        massKg: partMassKg(part, profile),
+        unitPrice: price,
+        lineTotal: price,
         note: part.note,
-      });
+      }, part);
     } else if (part.kind === "plate") {
       push({
-        key: `plate|${part.role}|${part.size.join("x")}`,
+        key: JSON.stringify(["plate", part.role, part.size, part.material]),
         category: "板材",
         label: part.role,
         spec: `${part.size[0]}×${part.size[2]}×${part.size[1]}mm · ${part.material}`,
         qty: 1,
         unit: "块",
-        massKg: mass,
+        massKg: partMassKg(part, undefined),
         note: part.note,
-      });
+      }, part);
     } else {
       push({
-        key: `${part.kind}|${part.role}|${part.size.join("x")}`,
+        key: JSON.stringify([part.kind, part.role, part.size, part.material]),
         category: "外购件",
         label: part.role,
         spec: `${part.size[0]}×${part.size[1]}×${part.size[2]}mm · ${part.material}`,
         qty: 1,
         unit: "件",
-        massKg: mass,
+        massKg: partMassKg(part, undefined),
         note: part.note,
-      });
+      }, part);
     }
   }
+  // 不返回残缺的合计或可误用的 CSV；视图与设计 JSON 本身仍然可用。
+  if (sectionIssues.length) return { sectionIssues };
 
   for (const acc of design.accessories) {
     const item = accessoryMap.get(acc.ref);
@@ -124,6 +140,9 @@ export function buildBom(
   }
 
   const all = [...lines.values()];
+  for (const line of all) {
+    if (line.members?.some(({ note }) => note !== line.note)) line.note = memberNotes(line.members);
+  }
   const profileLengthM =
     all.filter((l) => l.category === "型材").reduce((s, l) => s + ((l.lengthMm ?? 0) / 1000) * l.qty, 0);
   const totalMassKg = all.reduce((s, l) => s + l.massKg, 0);
@@ -150,12 +169,12 @@ export function cutListCsv(bom: BomResult): string {
 
   const header = ["型材规格", "下料长度(mm)", "数量", "单重(kg)", "总重(kg)", "备注"];
   const body = rows.map((r) => [
-    neutralizeCsvText(r.label),
+    neutralizeCsvText(r.material ? `${r.label} · ${r.material}` : r.label),
     String(r.lengthMm ?? ""),
     String(r.qty),
     (r.massKg / r.qty).toFixed(3),
     r.massKg.toFixed(3),
-    neutralizeCsvText(r.note ?? ""),
+    neutralizeCsvText(r.members ? memberNotes(r.members) : r.note ?? ""),
   ]);
 
   return [header, ...body].map((r) => r.map(escapeCsv).join(",")).join("\n");

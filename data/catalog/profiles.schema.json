@@ -42,8 +42,7 @@
             "required": [
               "w",
               "h"
-            ],
-            "additionalProperties": false
+            ]
           },
           "slot": {
             "type": "object",
@@ -80,8 +79,7 @@
               "neck",
               "depth",
               "bore"
-            ],
-            "additionalProperties": false
+            ]
           },
           "massPerMetre": {
             "type": "number",
@@ -132,11 +130,8 @@
           "inertia",
           "area",
           "pricePerMetre",
-          "currency",
-          "source",
-          "commonUses"
-        ],
-        "additionalProperties": false
+          "source"
+        ]
       }
     },
     "$schema": {
@@ -146,6 +141,5 @@
   "required": [
     "version",
     "profiles"
-  ],
-  "additionalProperties": false
+  ]
 }

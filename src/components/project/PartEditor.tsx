@@ -236,7 +236,7 @@ function PartEditorForm({
             onValueChange={(value) => update("profile", value)}
             disabled={readOnly}
             error={errors.profile}
-            hint="仅型材使用截面引用；切换为其他类型后不携带型材引用。"
+            hint="尺寸中两条较短边应与所选型材的标称宽、高一致（可互换），否则可以预览但不能算料。"
             required
           />
         )}

@@ -265,12 +265,13 @@ function AccessoriesForm({
     const nextErrors: FieldErrors = {};
     if (selectedRef) nextErrors.addRef = "所选配件尚未添加到清单，请先添加或撤销选择。";
     const refs = new Set<string>();
+    const installedRefs = new Set(rows.filter((row) => row.instances).map((row) => row.ref));
     rows.forEach((row, index) => {
       const name = accessories.accessories.find((item) => item.id === row.ref)?.name ?? row.ref;
       if (!accessories.accessories.some((item) => item.id === row.ref)) {
         nextErrors[`${index}.ref`] = `配件「${name}」不在配件库中，请移除后重新选择。`;
       }
-      if (refs.has(row.ref)) nextErrors[`${index}.ref`] = `配件「${name}」重复，请移除重复项。`;
+      if (refs.has(row.ref) && installedRefs.has(row.ref)) nextErrors[`${index}.ref`] = `带安装实例的配件「${name}」重复，请移除重复项。`;
       refs.add(row.ref);
       const error = numberError(row.qty, `「${name}」的数量`, { positive: true, integer: true });
       if (error) nextErrors[`${index}.qty`] = error;

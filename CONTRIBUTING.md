@@ -30,6 +30,8 @@ pnpm build
 
 CI 使用同样的顺序，并额外运行一次 `ALLOYFRAME_DATA_DIR="$PWD/data" pnpm validate` 校验仓库内的公开数据（测试会断言 `initialFiles` 与 `data/` 树同步，新增公开文件时须同步更新 `src/lib/data-root.ts` 的清单）；`pnpm build` 需要能获取 `next/font/google` 的字体资源。无法运行某项检查时，请说明原因和未覆盖的风险，不要将其描述为通过。
 
+修改 Zod 输入契约后运行 `pnpm exec tsx src/scripts/generate-schemas.ts` 更新编辑器 Schema。`pnpm test` 会独立验证公开 JSON 原文及其 Schema 路径。生产构建完成后，运行 `pnpm exec playwright install --only-shell chromium`（首次安装）和 `pnpm test:repair` 可复验修复页的冲突与迟到回执；CI 也运行此项。浏览器测试自启回环服务，使用独立测试数据，不读取默认项目目录。
+
 ## 提交内容
 
 仅提供有权按项目 [MIT 许可](./LICENSE) 分发的贡献；引入第三方代码、字体、图标或数据时保留原有许可与署名，并提供可核实的来源和必要的再分发说明。当前已知信息和待核实事项见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。

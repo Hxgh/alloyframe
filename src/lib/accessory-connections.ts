@@ -91,11 +91,12 @@ export function inspectAccessoryConnections(design: Design, catalog: Catalog, ac
   const accessoryMap = new Map(accessories.accessories.map((item) => [item.id, item]));
   const ids = new Set<string>();
   const refs = new Set<string>();
+  const installedRefs = new Set(design.accessories.filter((entry) => entry.instances).map((entry) => entry.ref));
   for (const [index, entry] of design.accessories.entries()) {
     const path = `accessories.${index}`;
     const error = (field: string, message: string, partId?: string) => issues.push({ level: "error", path: `${path}.${field}`, message, ...(partId ? { partId } : {}) });
     const item = accessoryMap.get(entry.ref);
-    if (refs.has(entry.ref) && entry.instances) error("ref", `带安装实例的配件引用重复: ${entry.ref}`);
+    if (refs.has(entry.ref) && installedRefs.has(entry.ref)) error("ref", `带安装实例的配件引用重复: ${entry.ref}`);
     refs.add(entry.ref);
     if (!entry.instances) continue;
     if (!item?.visual) error("instances", "此配件没有可定位的角码示意，不能填写安装实例");

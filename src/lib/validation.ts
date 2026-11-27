@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OBB } from "three/addons/math/OBB.js";
 import { DesignSchema } from "./schema";
 import type { AccessoryCatalog, Catalog, Design, Part } from "./schema";
-import { beamDims } from "./materials";
+import { beamDims, beamSectionIssue } from "./materials";
 import type { ValidationIssue } from "./projects";
 import type { SceneBounds } from "./scene-fit";
 import { designBounds, partRotation } from "./tslot";
@@ -163,7 +163,7 @@ export function inspectDesign(
 
   const design = parsed.data;
   const issues: ValidationIssue[] = [];
-  const profileIds = new Set(catalog.profiles.map((profile) => profile.id));
+  const profiles = new Map(catalog.profiles.map((profile) => [profile.id, profile]));
   const accessoryIds = new Set(accessories.accessories.map((accessory) => accessory.id));
   const partIds = new Set<string>();
 
@@ -180,8 +180,13 @@ export function inspectDesign(
     if (partIds.has(part.id)) error("id", `零件 id 重复: ${part.id}`);
     partIds.add(part.id);
     if (part.kind === "beam") {
+      const profile = part.profile ? profiles.get(part.profile) : undefined;
       if (!part.profile) error("profile", "kind=beam 必须指定 profile");
-      else if (!profileIds.has(part.profile)) error("profile", `型材 "${part.profile}" 不在 catalog 中`);
+      else if (!profile) error("profile", `型材 "${part.profile}" 不在 catalog 中`);
+      else {
+        const issue = beamSectionIssue(part, profile, index);
+        if (issue) issues.push(issue);
+      }
     } else if (part.profile) {
       error("profile", `kind=${part.kind} 不应指定 profile`);
     }

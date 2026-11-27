@@ -109,6 +109,7 @@ test("材料色块同时输出深浅色，主题不改变首屏标记、零件�
 test("缩紧材料面板仍完整展示算料，区分草稿、已保存与无效数据", () => {
   const before = JSON.stringify(design);
   const bom = buildBom(design, catalog, accessories);
+  assert.ok("lines" in bom);
   const render = (draft = false, invalid = false) => renderToStaticMarkup(createElement(BomPanel, { design, catalog, accessories, draft, invalid }));
   const markup = render();
   assert.match(markup, />材料清单<\/h2>/);
@@ -135,6 +136,15 @@ test("缩紧材料面板仍完整展示算料，区分草稿、已保存与无�
   assert.match(invalid, /算料和 CSV 导出已暂停/);
   assert.doesNotMatch(invalid, /data-slot="button"/);
   assert.equal(JSON.stringify(design), before);
+});
+
+test("截面不符时算料面板列出构件，但不显示价格、重量或任一 CSV 按钮", () => {
+  const beam = design.parts.find((part) => part.kind === "beam")!;
+  const mismatch = { ...design, parts: [{ ...beam, size: [500, 20, 20] as [number, number, number] }], accessories: [] };
+  const markup = renderToStaticMarkup(createElement(BomPanel, { design: mismatch, catalog, accessories }));
+  assert.ok(markup.includes(beam.id));
+  assert.match(markup, /20×20mm.*40×40mm/);
+  assert.doesNotMatch(markup, /<button|¥|估算重量/);
 });
 
 test("浅色辅助文字与危险操作在白底和浅灰底保持 4.5:1 对比度", () => {

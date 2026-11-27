@@ -40,6 +40,7 @@ test("三种示例的角码安装面、槽口族和连接数量闭合，BOM只�
     const panel = design.accessories.find((item) => item.ref === "panel-i8-kit");
     assert.equal(panel?.qty ?? 0, [4, 8, 0][index]);
     const bom = buildBom(design, catalog, accessories);
+    assert.ok("lines" in bom);
     const line = bom.lines.find((item) => item.key === "acc|bracket-i8-kit")!;
     assert.equal(line.qty, 16);
     assert.equal(line.lineTotal, 16 * accessories.accessories.find((item) => item.id === structure.ref)!.unitPrice);
@@ -66,6 +67,22 @@ test("连接实例两个校验入口均拒绝悬挂引用、槽族混用、虚�
   const mismatch = structuredClone(examples[0]);
   mismatch.accessories[0].qty++;
   assert.equal(DesignSchema.safeParse(mismatch).success, false);
+});
+
+test("安装套件不能与同 ref 的采购行混记，与行顺序无关；纯旧式采购行仍可合计", () => {
+  const design = examples[0];
+  const kit = design.accessories[0];
+  const spare = { ref: kit.ref, qty: 1 };
+  for (const rows of [[kit, spare], [spare, kit], [kit, kit]]) {
+    const input = { ...design, accessories: rows };
+    assert.ok(inspectDesign(input, catalog, accessories).issues.some((issue) => issue.level === "error" && issue.path === "accessories.1.ref"));
+    assert.ok(validateReferences(input, catalog, accessories).some((message) => message.includes("重复")));
+  }
+  const legacy = { ...design, accessories: [spare, { ...spare, qty: 3 }] };
+  assert.ok(inspectDesign(legacy, catalog, accessories).design);
+  const bom = buildBom(legacy, catalog, accessories);
+  assert.ok("lines" in bom);
+  assert.equal(bom.lines.find((line) => line.key === `acc|${kit.ref}`)?.qty, 4);
 });
 
 test("角码随单个锚定构件移动而非平均，连续拆解不穿地且计入取景范围", () => {
@@ -130,7 +147,7 @@ test("设计与目录编辑器Schema同运行时结构同步，接受各自的sc
     ["../../../data/catalog/profiles.schema.json", CatalogSchema],
     ["../../../data/catalog/accessories.schema.json", AccessoryCatalogSchema],
   ] as const) {
-    const expected = z.toJSONSchema(schema);
+    const expected = z.toJSONSchema(schema, { io: "input" });
     if (schema !== DesignSchema) expected.properties!.$schema = { type: "string" };
     assert.deepEqual(JSON.parse(await readFile(new URL(path, import.meta.url), "utf8")), expected);
   }

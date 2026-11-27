@@ -135,10 +135,8 @@
           "category",
           "fitsSlot",
           "unitPrice",
-          "unit",
-          "commonUses"
-        ],
-        "additionalProperties": false
+          "unit"
+        ]
       }
     },
     "$schema": {
@@ -148,6 +146,5 @@
   "required": [
     "version",
     "accessories"
-  ],
-  "additionalProperties": false
+  ]
 }
